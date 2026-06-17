@@ -22,7 +22,7 @@ def parse_github_url(github_url: str) -> tuple[str, str]:
     return match.group("owner"), match.group("repo")
 
 
-def _auth_headers() -> dict[str, str]:
+def auth_headers() -> dict[str, str]:
     headers = {"Accept": "application/vnd.github+json"}
     if settings.github_token:
         headers["Authorization"] = f"Bearer {settings.github_token}"
@@ -42,7 +42,7 @@ async def fetch_commits(
     список коммитов /commits эти данные не отдаёт.
     """
     owner, repo = parse_github_url(github_url)
-    headers = _auth_headers()
+    headers = auth_headers()
 
     async with httpx.AsyncClient(base_url=settings.github_api_url, timeout=30.0) as client:
         commits_list: list[dict] = []

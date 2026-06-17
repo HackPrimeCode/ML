@@ -1,26 +1,30 @@
+import asyncio
+
 from fastapi import APIRouter
 
+from routers.ai_summary import generate_ai_summary
+from routers.code_quality import analyze_code_quality
 from routers.github_client import fetch_commits
 from routers.rules import calculate_pulse, detect_template_dump
-from schemas import AnalyzeRequest, AnalyzeResponse, CodeQualityResult
+from schemas import AnalyzeRequest, AnalyzeResponse
 
 router = APIRouter(prefix="/api", tags=["analyze"])
-
-# Заглушки: эти поля контракта реализуются в последующих тасках
-_STUB_CODE_QUALITY = CodeQualityResult(
-    grade="N/A",
-    details="Оценка качества кода пока не реализована (будущая задача).",
-)
-_STUB_AI_SUMMARY = "Описание проекта пока не сгенерировано (будущая задача)."
 
 
 @router.post("/analyze", response_model=AnalyzeResponse)
 async def analyze_repo(payload: AnalyzeRequest) -> AnalyzeResponse:
     """
-    Принимает ссылку на GitHub-репозиторий и дедлайн хакатона, возвращает
-    статус активности команды и результат античит-проверки.
+    Принимает ссылку на GitHub-репозиторий и дедлайн хакатона, асинхронно
+    прогоняет все проверки (активность, античит, качество кода, AI-резюме)
+    и возвращает итоговый отчёт по контракту с бэкендом.
     """
-    commits = await fetch_commits(payload.github_url)
+    commits_task = fetch_commits(payload.github_url)
+    code_quality_task = analyze_code_quality(payload.github_url)
+    ai_summary_task = generate_ai_summary(payload.github_url)
+
+    commits, code_quality, ai_summary = await asyncio.gather(
+        commits_task, code_quality_task, ai_summary_task
+    )
 
     pulse_status = calculate_pulse(commits)
     anti_cheat = detect_template_dump(
@@ -32,6 +36,6 @@ async def analyze_repo(payload: AnalyzeRequest) -> AnalyzeResponse:
     return AnalyzeResponse(
         pulse_status=pulse_status,
         anti_cheat=anti_cheat,
-        code_quality=_STUB_CODE_QUALITY,
-        ai_summary=_STUB_AI_SUMMARY,
+        code_quality=code_quality,
+        ai_summary=ai_summary,
     )
