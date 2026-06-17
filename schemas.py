@@ -1,4 +1,5 @@
 from datetime import datetime
+from enum import Enum
 
 from pydantic import BaseModel, Field
 
@@ -8,6 +9,18 @@ class AnalyzeRequest(BaseModel):
         ...,
         description="Ссылка на репозиторий GitHub",
         examples=["https://github.com/octocat/Hello-World"],
+    )
+    deadline: datetime = Field(
+        ...,
+        description="Дедлайн хакатона (ISO 8601). Нужен для античит-детектора, "
+                    "который смотрит на коммиты в окне перед дедлайном.",
+        examples=["2026-06-20T18:00:00Z"],
+    )
+    suspicious_window_hours: float = Field(
+        default=1.0,
+        gt=0,
+        description="Размер окна перед deadline (в часах), в котором коммиты "
+        "проверяются на признаки шаблонной заливки кода.",
     )
 
 
@@ -23,7 +36,24 @@ class CommitInfo(BaseModel):
     total_changes: int
 
 
+class PulseStatus(str, Enum):
+    GREEN = "GREEN"
+    YELLOW = "YELLOW"
+    RED = "RED"
+
+
+class AntiCheatResult(BaseModel):
+    is_suspicious: bool
+    message: str
+
+
+class CodeQualityResult(BaseModel):
+    grade: str
+    details: str
+
+
 class AnalyzeResponse(BaseModel):
-    repo: str
-    commits_count: int
-    commits: list[CommitInfo]
+    pulse_status: PulseStatus
+    anti_cheat: AntiCheatResult
+    code_quality: CodeQualityResult
+    ai_summary: str
