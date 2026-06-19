@@ -1,3 +1,6 @@
+"""
+Конфигурация сервиса. Все настройки читаются из переменных окружения (.env).
+"""
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
