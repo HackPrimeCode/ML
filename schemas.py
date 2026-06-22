@@ -52,8 +52,45 @@ class CodeQualityResult(BaseModel):
     details: str
 
 
+class ScaVulnerability(BaseModel):
+    package: str
+    version: str
+    cve: str
+    severity: str
+    description: str
+
+
+class ScaResult(BaseModel):
+    total_vulnerabilities: int
+    critical: int
+    high: int
+    medium: int
+    low: int
+    vulnerabilities: list[ScaVulnerability]
+    details: str
+
+
+class SastFinding(BaseModel):
+    rule_id: str
+    severity: str
+    file: str
+    line: int
+    message: str
+
+
+class SastResult(BaseModel):
+    total_findings: int
+    error: int
+    warning: int
+    info: int
+    findings: list[SastFinding]
+    details: str
+
+
 class AnalyzeResponse(BaseModel):
     pulse_status: PulseStatus
     anti_cheat: AntiCheatResult
     code_quality: CodeQualityResult
     ai_summary: str
+    sca: ScaResult
+    sast: SastResult
