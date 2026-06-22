@@ -3,3 +3,4 @@ uvicorn[standard]
 httpx
 pydantic-settings
 radon>=6.0.0
+semgrep

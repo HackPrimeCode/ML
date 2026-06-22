@@ -1,7 +1,7 @@
 # ml-service
 
 Микросервис на FastAPI для автоматической проверки репозиториев хакатонных команд.  
-Анализирует активность разработки, выявляет подозрительные паттерны, оценивает качество кода и генерирует AI-резюме проекта.
+Анализирует активность разработки, выявляет подозрительные паттерны, оценивает качество кода, сканирует зависимости на уязвимости, проводит статический анализ безопасности и генерирует AI-резюме проекта.
 
 ---
 
@@ -11,7 +11,9 @@
 |---|---|
 | **Pulse** | Показывает активность команды по времени последнего коммита |
 | **Anti-Cheat** | Детектирует шаблонные вбросы кода перед дедлайном |
-| **Code Quality** | Анализирует цикломатическую сложность через Maintainability Index |
+| **Code Quality** | Анализирует цикломатическую сложность через Maintainability Index (radon) |
+| **SCA** | Сканирует сторонние зависимости на известные CVE (Syft + Grype) |
+| **SAST** | Статический анализ исходного кода на уязвимости и баги (Semgrep) |
 | **AI Summary** | Генерирует краткое резюме проекта через OpenRouter |
 
 ---
@@ -34,6 +36,8 @@ docker run --env-file .env -p 8000:8000 ml-service
 ```
 
 ### Локально
+
+> Для SCA-анализа необходимо установить [Syft](https://github.com/anchore/syft) и [Grype](https://github.com/anchore/grype) отдельно. В Docker они устанавливаются автоматически.
 
 ```bash
 pip install -r requirements.txt
@@ -90,9 +94,42 @@ Swagger UI доступен по адресу: [http://localhost:8000/docs](http
   },
   "code_quality": {
     "grade": "A+",
-    "details": "Хорошая поддерживаемость кода."
+    "details": "Индекс поддерживаемости кода: 82%. Высокая поддерживаемость. Проанализировано файлов: 12."
   },
-  "ai_summary": "Платформа для проведения хакатонов на стеке React и FastAPI. Реализует систему оценки команд в реальном времени."
+  "ai_summary": "Платформа для проведения хакатонов на стеке React и FastAPI.",
+  "sca": {
+    "total_vulnerabilities": 2,
+    "critical": 0,
+    "high": 1,
+    "medium": 1,
+    "low": 0,
+    "vulnerabilities": [
+      {
+        "package": "requests",
+        "version": "2.28.0",
+        "cve": "CVE-2023-32681",
+        "severity": "High",
+        "description": "Proxy-Authorization header leak on redirect."
+      }
+    ],
+    "details": "Обнаружено 2 уязвимостей: критических — 0, высоких — 1, средних — 1, низких — 0."
+  },
+  "sast": {
+    "total_findings": 3,
+    "error": 1,
+    "warning": 2,
+    "info": 0,
+    "findings": [
+      {
+        "rule_id": "python.lang.security.audit.exec-detected",
+        "severity": "ERROR",
+        "file": "app/utils.py",
+        "line": 42,
+        "message": "Use of exec() is a security risk."
+      }
+    ],
+    "details": "Semgrep обнаружил 3 проблемы: ошибок — 1, предупреждений — 2, информационных — 0."
+  }
 }
 ```
 
@@ -128,7 +165,25 @@ Swagger UI доступен по адресу: [http://localhost:8000/docs](http
 | `B` | 35–70 | Средняя поддерживаемость |
 | `C` | < 35 | Спагетти-код |
 
-**`ai_summary`** — краткое резюме проекта, сгенерированное LLM на основе README.md репозитория: суть продукта и основной стек.
+**`sca`** — анализ сторонних зависимостей (Syft + Grype):
+
+| Поле | Тип | Описание |
+|---|---|---|
+| `total_vulnerabilities` | `int` | Общее число найденных CVE |
+| `critical` / `high` / `medium` / `low` | `int` | Счётчики по уровню severity |
+| `vulnerabilities` | `array` | До 20 уязвимостей с деталями (пакет, версия, CVE, severity, описание) |
+| `details` | `string` | Текстовая сводка |
+
+**`sast`** — статический анализ исходного кода (Semgrep):
+
+| Поле | Тип | Описание |
+|---|---|---|
+| `total_findings` | `int` | Общее число находок |
+| `error` / `warning` / `info` | `int` | Счётчики по уровню severity |
+| `findings` | `array` | До 20 находок с деталями (правило, severity, файл, строка, сообщение) |
+| `details` | `string` | Текстовая сводка |
+
+**`ai_summary`** — краткое резюме проекта, сгенерированное LLM на основе README.md репозитория.
 
 **Ошибки**
 
@@ -138,7 +193,7 @@ Swagger UI доступен по адресу: [http://localhost:8000/docs](http
 | `404 Not Found` | Репозиторий не найден на GitHub |
 | `500 Internal Server Error` | Внутренняя ошибка сервиса |
 
-> Модули `code_quality` и `ai_summary` деградируют gracefully: при недоступности GitHub или OpenRouter возвращают `grade: "N/A"` и дефолтный текст вместо того, чтобы роняеть весь запрос.
+> Все модули деградируют gracefully: при ошибке возвращают нейтральный результат с описанием причины вместо того, чтобы ронять весь запрос.
 
 ---
 
@@ -147,5 +202,8 @@ Swagger UI доступен по адресу: [http://localhost:8000/docs](http
 - **Python 3.10**
 - **FastAPI** — веб-фреймворк
 - **httpx** — асинхронные запросы к GitHub API
-- **radon** — анализ цикломатической сложности
+- **radon** — анализ Maintainability Index
+- **Syft** — генерация SBOM для SCA
+- **Grype** — сканирование SBOM на CVE
+- **Semgrep** — статический анализ безопасности (SAST)
 - **OpenRouter** — LLM-провайдер для AI-резюме
